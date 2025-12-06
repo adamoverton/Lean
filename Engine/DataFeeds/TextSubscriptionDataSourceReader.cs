@@ -95,10 +95,15 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             if (cache == null)
             {
                 cache = _shouldCacheDataPoints ? new List<BaseData>(30000) : null;
+
+                // DEBUG: Log file path being opened
+                Log.Debug($"TextSubscriptionDataSourceReader: Opening file: {source.Source}");
+
                 using (var reader = CreateStreamReader(source))
                 {
                     if (reader == null)
                     {
+                        Log.Debug($"TextSubscriptionDataSourceReader: CreateStreamReader returned NULL for {source.Source}");
                         // if the reader doesn't have data then we're done with this subscription
                         yield break;
                     }
@@ -108,26 +113,37 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                         // only create a factory if the stream isn't null
                         _factory = Config.GetBaseDataInstance();
                     }
+
+                    // DEBUG: Log loop entry
+                    int iterationCount = 0;
+                    Log.Debug($"TextSubscriptionDataSourceReader: Entering read loop for {source.Source}");
+
                     // while the reader has data
                     while (!reader.EndOfStream)
                     {
+                        iterationCount++;
+                        Log.Debug($"TextSubscriptionDataSourceReader: Loop iteration {iterationCount}, EndOfStream={reader.EndOfStream}");
+
                         BaseData instance = null;
                         string line = null;
                         try
                         {
                             if (reader.StreamReader != null && _implementsStreamReader)
                             {
+                                Log.Debug($"TextSubscriptionDataSourceReader: Calling Reader() with StreamReader (iteration {iterationCount})");
                                 instance = _factory.Reader(Config, reader.StreamReader, _date, IsLiveMode);
                             }
                             else
                             {
                                 // read a line and pass it to the base data factory
                                 line = reader.ReadLine();
+                                Log.Debug($"TextSubscriptionDataSourceReader: Read line: '{line}'");
                                 instance = _factory.Reader(Config, line, _date, IsLiveMode);
                             }
                         }
                         catch (Exception err)
                         {
+                            Log.Error($"TextSubscriptionDataSourceReader: ERROR in iteration {iterationCount} - {err.GetType().Name}: {err.Message}");
                             OnReaderError(line ?? "StreamReader", err);
                         }
 

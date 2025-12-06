@@ -13,6 +13,7 @@
  * limitations under the License.
 */
 
+using QuantConnect.Logging;
 using QuantConnect.Util;
 using System;
 using System.Collections.Generic;
@@ -67,27 +68,52 @@ namespace QuantConnect.Data.UniverseSelection
         [StubsIgnore]
         public override BaseData Reader(SubscriptionDataConfig config, StreamReader stream, DateTime date, bool isLiveMode)
         {
-            if (stream == null || stream.EndOfStream)
+            Log.Debug($"FutureUniverse.Reader: ENTRY - Symbol={config.Symbol.ID.Symbol}, Date={date:yyyy-MM-dd}");
+
+            if (stream == null)
             {
+                Log.Debug("FutureUniverse.Reader: stream is NULL - returning null");
                 return null;
             }
 
-            if (stream.Peek() == '#')
+            if (stream.EndOfStream)
             {
-                // Skip header
-                stream.ReadLine();
+                Log.Debug("FutureUniverse.Reader: stream.EndOfStream=true - returning null");
                 return null;
             }
 
-            var expiry = stream.GetDateTime("yyyyMMdd");
-            var cacheKey = (config.SecurityType, config.Market, config.Symbol.ID.Symbol, expiry);
-            if (!TryGetCachedSymbol(cacheKey, out var symbol))
+            var peekChar = stream.Peek();
+            Log.Debug($"FutureUniverse.Reader: stream.Peek()={peekChar} ('{(char)peekChar}')");
+
+            if (peekChar == '#')
             {
-                symbol = Symbol.CreateFuture(config.Symbol.ID.Symbol, config.Symbol.ID.Market, expiry);
-                CacheSymbol(cacheKey, symbol);
+                var headerLine = stream.ReadLine();
+                Log.Debug($"FutureUniverse.Reader: Skipped header: '{headerLine}'");
+                return null;
             }
 
-            return new FutureUniverse(date, symbol, stream.ReadLine());
+            Log.Debug($"FutureUniverse.Reader: About to call stream.GetDateTime('yyyyMMdd')");
+            try
+            {
+                var expiry = stream.GetDateTime("yyyyMMdd");
+                Log.Debug($"FutureUniverse.Reader: Successfully parsed expiry={expiry:yyyy-MM-dd}");
+
+                var cacheKey = (config.SecurityType, config.Market, config.Symbol.ID.Symbol, expiry);
+                if (!TryGetCachedSymbol(cacheKey, out var symbol))
+                {
+                    symbol = Symbol.CreateFuture(config.Symbol.ID.Symbol, config.Symbol.ID.Market, expiry);
+                    CacheSymbol(cacheKey, symbol);
+                }
+
+                var remainingLine = stream.ReadLine();
+                Log.Debug($"FutureUniverse.Reader: Read remaining line: '{remainingLine}'");
+                return new FutureUniverse(date, symbol, remainingLine);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"FutureUniverse.Reader: ERROR parsing datetime - {ex.GetType().Name}: {ex.Message}");
+                throw;
+            }
         }
 
         /// <summary>

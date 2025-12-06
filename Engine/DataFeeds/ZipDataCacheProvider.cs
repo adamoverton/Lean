@@ -276,6 +276,14 @@ namespace QuantConnect.Lean.Engine.DataFeeds
                 {
                     var newItem = new CachedZipFile(dataStream, DateTime.UtcNow, filename);
 
+                    // Log ZIP file caching for debugging data discrepancies
+                    // Broadened to catch all trade.zip files to understand what is being loaded
+                    if (filename.EndsWith("_trade.zip"))
+                    {
+                        var entry = entryName ?? "NULL";
+                        Log.Trace($"ZIP_CACHE: Caching trade data file: {filename}, entry: {entry}");
+                    }
+
                     // here we don't need to lock over the cache item
                     // because it was still not added in the cache
                     stream = CreateEntryStream(newItem, entryName, filename);

@@ -16,6 +16,7 @@
 using System;
 using System.IO;
 using QuantConnect.Interfaces;
+using QuantConnect.Logging;
 
 namespace QuantConnect.Lean.Engine.DataFeeds
 {
@@ -25,6 +26,7 @@ namespace QuantConnect.Lean.Engine.DataFeeds
     public class DefaultDataProvider : IDataProvider, IDisposable
     {
         private bool _oneTimeWarningLog;
+        private int _fetchCallCount = 0;
 
         /// <summary>
         /// Event raised each time data fetch is finished (successfully or not)
@@ -40,6 +42,16 @@ namespace QuantConnect.Lean.Engine.DataFeeds
         {
             var success = true;
             var errorMessage = string.Empty;
+            _fetchCallCount++;
+
+            // Log first 20 fetch calls to understand file path patterns
+            if (_fetchCallCount <= 20)
+            {
+                var normalizedPath = FileExtension.ToNormalizedPath(key);
+                var fileExists = File.Exists(normalizedPath);
+                Log.Trace($"DefaultDataProvider.Fetch() #{_fetchCallCount}: key='{key}', normalized='{normalizedPath}', exists={fileExists}");
+            }
+
             try
             {
                 return new FileStream(FileExtension.ToNormalizedPath(key), FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -48,12 +60,19 @@ namespace QuantConnect.Lean.Engine.DataFeeds
             {
                 success = false;
                 errorMessage = exception.Message;
+
+                // Log failures for first 20 calls
+                if (_fetchCallCount <= 20)
+                {
+                    Log.Trace($"DefaultDataProvider.Fetch() #{_fetchCallCount}: FAILED - {exception.GetType().Name}: {exception.Message}");
+                }
+
                 if (exception is DirectoryNotFoundException)
                 {
                     if (!_oneTimeWarningLog)
                     {
                         _oneTimeWarningLog = true;
-                        Logging.Log.Debug($"DefaultDataProvider.Fetch(): DirectoryNotFoundException: please review data paths, current 'Globals.DataFolder': {Globals.DataFolder}");
+                        Log.Trace($"DefaultDataProvider.Fetch(): DirectoryNotFoundException: please review data paths, current 'Globals.DataFolder': {Globals.DataFolder}");
                     }
                     return null;
                 }
